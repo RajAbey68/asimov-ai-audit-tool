@@ -166,7 +166,7 @@ class TestSecurityConfiguration:
         prod_config = ProductionConfig()
         
         # Key difference: debug mode
-        assert dev_config.DEBUG \!= prod_config.DEBUG
+        assert dev_config.DEBUG != prod_config.DEBUG
         
         # Key difference: cookie security
-        assert dev_config.SESSION_COOKIE_SECURE \!= prod_config.SESSION_COOKIE_SECURE
+        assert dev_config.SESSION_COOKIE_SECURE != prod_config.SESSION_COOKIE_SECURE

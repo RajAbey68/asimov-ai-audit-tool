@@ -20,6 +20,13 @@ marshmallow-sqlalchemy==0.29.0
 # API Documentation
 Flask-RESTX==0.5.1
 
+# Runtime dependencies previously missing (required by app.py import chain)
+pandas>=2.0                # app.py
+requests>=2.31             # evidence_evaluation_engine.py
+openai>=1.0                # app.py / enhanced_lifewise_insights.py (lazy, key read at call time)
+PyPDF2>=3.0                # evidence_evaluation_engine.py
+python-docx>=1.0           # evidence_evaluation_engine.py
+
 # Testing
 pytest==7.4.3
 pytest-cov==4.1.0

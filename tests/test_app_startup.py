@@ -120,7 +120,7 @@ class TestSecurityDefaults:
         invalid_binding = '0.0.0.0'
         
         # Localhost binding is secure
-        assert localhost \!= invalid_binding
+        assert localhost != invalid_binding
         assert localhost == '127.0.0.1'
     
     def test_debug_mode_disabled_by_default(self):
