@@ -1,8 +1,9 @@
 # ASIMOV AI Governance Audit Tool
 
-**Version:** 1.0  
-**Status:** Production Ready  
-**Test Coverage:** 75% (6/8 comprehensive tests passing)
+**Version:** 1.0 (development)
+**Status:** In development — NOT for production client engagements
+**Test suite:** 50 tests collected, 5 collection errors as of 2026-07-03 (`python3 -m pytest --co`); the suite does not yet run cleanly. The earlier "Production Ready / 75% coverage" claims were inaccurate and are withdrawn.
+**Framework currency:** the 251-control library predates the June 2026 EU AI Act Digital Omnibus amendments and the 2025–2026 NIST/ISO/ISACA updates; reconciliation is tracked in CHANGELOG.md.
 
 ---
 
