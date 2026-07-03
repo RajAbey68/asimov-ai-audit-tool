@@ -22,8 +22,8 @@ APPROVED_SOURCES = [
 
 def get_api_key():
     """Get OpenAI API key from environment variables"""
-    api_key = os.environ.get("OPENAI_API_KEY")
-    return api_key
+    from llm_config import get_llm_settings
+    return get_llm_settings().api_key
 
 def generate_insight(control_text, pillar="", sector="", region=""):
     """Generate a Life-Wise Insight using the enhanced format with real-world examples"""
@@ -77,11 +77,12 @@ Return only the Life-Wise Insight text. No titles, citations, or explanations.
         # Initialize OpenAI client
         # The newest OpenAI model is "gpt-4o" which was released May 13, 2024
         # do not change this unless explicitly requested by the user
-        client = OpenAI(api_key=api_key)
+        from llm_config import get_llm_client, get_llm_settings
+        client = get_llm_client()
         
         # Generate insight using OpenAI with the exact format from the example
         response = client.chat.completions.create(
-            model="gpt-4o",
+            model=get_llm_settings().model,  # env-driven (LLM_MODEL); default gpt-4o
             messages=[
                 {"role": "user", "content": prompt}
             ],

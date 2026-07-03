@@ -10,11 +10,13 @@ def generate_lifewise_insight(control_title, risk_level, sector, region, framewo
     """
     
     # Load your OpenAI API key (ensure this is stored in Replit secrets)
-    api_key = os.getenv("OPENAI_API_KEY")
+    from llm_config import get_llm_settings
+    api_key = get_llm_settings().api_key
     if not api_key:
-        return "OpenAI API key required for insight generation. Please configure OPENAI_API_KEY."
+        return "LLM API key required for insight generation. Please configure the key env var (default OPENAI_API_KEY, see llm_config.py)."
     
-    client = OpenAI(api_key=api_key)
+    from llm_config import get_llm_client
+    client = get_llm_client()
 
     # Build the system-level instruction to ensure realism and domain accuracy
     system_prompt = f"""
@@ -42,7 +44,7 @@ Respond with only the rewritten Life-Wise Insight.
 
     # Call OpenAI API with GPT-4o model (updated API syntax)
     response = client.chat.completions.create(
-        model="gpt-4o",  # the newest OpenAI model is "gpt-4o" which was released May 13, 2024. do not change this unless explicitly requested by the user
+        model=get_llm_settings().model,  # env-driven (LLM_MODEL); default gpt-4o
         messages=[
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": f"Please generate a Life-Wise Insight for the control '{control_title}'."}

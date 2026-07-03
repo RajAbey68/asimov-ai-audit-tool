@@ -16,9 +16,11 @@ import io
 import base64
 from trusted_reference_engine import enhance_ai_prompt_with_references, get_framework_citations
 
-# Check for OpenAI API key
-OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY')
-USE_AI_EVALUATION = bool(OPENAI_API_KEY)
+from llm_config import get_llm_settings
+
+# LLM routing is env-driven (LLM_BASE_URL / LLM_MODEL / LLM_API_KEY_ENV);
+# defaults preserve the original OpenAI gpt-4o behaviour.
+USE_AI_EVALUATION = bool(get_llm_settings().api_key)
 
 class EvidenceEvaluationEngine:
     def __init__(self):
@@ -158,14 +160,15 @@ Provide a response in exactly this JSON format:
 Keep evaluation_summary under 250 words and include specific framework references where relevant.
 """
 
-            # Make OpenAI API call
+            # Make LLM API call (endpoint/model env-driven via llm_config)
+            llm_settings = get_llm_settings()
             headers = {
-                'Authorization': f'Bearer {OPENAI_API_KEY}',
+                'Authorization': f'Bearer {llm_settings.api_key}',
                 'Content-Type': 'application/json'
             }
             
             data = {
-                'model': 'gpt-4o',  # Using latest OpenAI model
+                'model': llm_settings.model,
                 'messages': [
                     {'role': 'system', 'content': enhanced_system_prompt},
                     {'role': 'user', 'content': prompt}
@@ -176,7 +179,7 @@ Keep evaluation_summary under 250 words and include specific framework reference
             }
             
             response = requests.post(
-                'https://api.openai.com/v1/chat/completions',
+                llm_settings.chat_completions_url,
                 headers=headers,
                 json=data,
                 timeout=30

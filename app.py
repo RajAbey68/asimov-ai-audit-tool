@@ -105,15 +105,14 @@ def get_sector_specific_insight(control_name, category, risk_level, sector, regi
     """Generate sector-specific insights using OpenAI with authentic regulatory prompting"""
     
     try:
-        import os
-        from openai import OpenAI
-        
-        # Check if OpenAI API key is available
-        api_key = os.environ.get("OPENAI_API_KEY")
-        if not api_key:
-            return f"To generate sector-specific insights with authentic regulatory citations, please provide your OpenAI API key in the environment variables."
-        
-        client = OpenAI(api_key=api_key)
+        from llm_config import get_llm_settings, get_llm_client
+
+        # Check if an LLM API key is available (env-driven, see llm_config.py)
+        llm_settings = get_llm_settings()
+        if not llm_settings.api_key:
+            return f"To generate sector-specific insights with authentic regulatory citations, please provide your LLM API key ({llm_settings.api_key_env}) in the environment variables."
+
+        client = get_llm_client()
         
         # Create sector-specific regulatory context
         regulatory_context = ""
@@ -163,7 +162,7 @@ Respond with only the rewritten Life-Wise Insight.
         """
 
         response = client.chat.completions.create(
-            model="gpt-4o",  # the newest OpenAI model is "gpt-4o" which was released May 13, 2024. do not change this unless explicitly requested by the user
+            model=llm_settings.model,  # env-driven (LLM_MODEL); default gpt-4o
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": f"Generate a Life-Wise Insight for the AI governance control: {control_name}"}

@@ -23,8 +23,8 @@ APPROVED_FRAMEWORKS = [
 
 def get_api_key():
     """Get OpenAI API key from environment variables"""
-    api_key = os.environ.get("OPENAI_API_KEY")
-    return api_key
+    from llm_config import get_llm_settings
+    return get_llm_settings().api_key
 
 def get_db_connection():
     """Create a database connection"""
@@ -58,13 +58,14 @@ Tailor your response to the selected sector or region when relevant, using pract
     
     try:
         # Initialize OpenAI client
-        client = OpenAI(api_key=api_key)
+        from llm_config import get_llm_client, get_llm_settings
+        client = get_llm_client()
         
         # Generate insight using OpenAI
         # The newest OpenAI model is "gpt-4o" which was released May 13, 2024
         # do not change this unless explicitly requested by the user
         response = client.chat.completions.create(
-            model="gpt-4o",
+            model=get_llm_settings().model,  # env-driven (LLM_MODEL); default gpt-4o
             messages=[
                 {"role": "system", "content": f"You are an AI governance expert who provides insights based on the following frameworks only: {', '.join(APPROVED_FRAMEWORKS)}. Keep insights concise, practical and reference real incidents or use cases where appropriate."},
                 {"role": "user", "content": prompt}
