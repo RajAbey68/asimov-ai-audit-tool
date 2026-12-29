@@ -3,7 +3,7 @@
 
 # Web Framework
 Flask==3.0.0
-Werkzeug==3.0.1
+Werkzeug==3.1.9
 
 # Database
 SQLAlchemy==2.0.23
@@ -11,7 +11,7 @@ Flask-SQLAlchemy==3.1.1
 
 # Security
 python-dotenv==1.0.0
-Werkzeug==3.0.1
+Werkzeug==3.1.9
 
 # Data Validation
 marshmallow==3.20.1
