@@ -1,9 +1,13 @@
-from flask import Flask, render_template, request, redirect, url_for, send_file, flash, Blueprint
-import sqlite3
-import pandas as pd
-import json
-import os
-from datetime import datetime
+from flask import (
+    Blueprint,
+    flash,
+    redirect,
+    render_template,
+    request,
+    send_file,
+    url_for,
+)
+
 from db_manager import DatabaseManager
 
 # Create a Blueprint for the database admin interface
@@ -11,6 +15,9 @@ db_admin = Blueprint('db_admin', __name__, url_prefix='/db_admin')
 
 # Initialize the database manager
 db_manager = DatabaseManager()
+
+# Tables the admin UI is allowed to inspect or export.
+ALLOWED_TABLES = ('controls', 'responses', 'audit_sessions')
 
 @db_admin.route('/')
 def index():
@@ -40,10 +47,7 @@ def index():
 @db_admin.route('/tables/<table_name>')
 def view_table(table_name):
     """View contents of a specific table."""
-    # Safe list of allowed tables
-    allowed_tables = ['controls', 'responses', 'audit_sessions']
-    
-    if table_name not in allowed_tables:
+    if table_name not in ALLOWED_TABLES:
         flash(f"Table '{table_name}' is not accessible")
         return redirect(url_for('db_admin.index'))
     
@@ -99,8 +103,8 @@ def custom_query():
                 if not results:
                     results = []
                     
-            except Exception as e:
-                error = f"Query error: {str(e)}"
+            except Exception as e:  # noqa: BLE001  # admin query UI must surface any execution failure
+                error = f"Query error: {e!s}"
     
     return render_template('db_admin/query.html',
                           query=query,
@@ -116,6 +120,9 @@ def export_data():
         
         if export_type == 'table':
             table_name = request.form.get('table_name')
+            if table_name not in ALLOWED_TABLES:
+                flash("That table is not accessible for export")
+                return redirect(url_for('db_admin.export_data'))
             query = f"SELECT * FROM {table_name}"
             
             if file_format == 'csv':
@@ -155,8 +162,8 @@ def export_data():
                         return send_file(filename, as_attachment=True)
                     else:
                         flash("Error exporting data")
-                except Exception as e:
-                    flash(f"Export error: {str(e)}")
+                except Exception as e:  # noqa: BLE001  # admin export UI must surface any execution failure
+                    flash(f"Export error: {e!s}")
     
     # Get tables for dropdown
     tables = [

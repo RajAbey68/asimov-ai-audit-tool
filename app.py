@@ -1,41 +1,28 @@
-from flask import Flask, render_template, request, redirect, url_for, flash, session, make_response, jsonify
-import sqlite3, uuid, json, datetime, os, io
-import pandas as pd
+import datetime
+import importlib.util
+import json
+import os
+import sqlite3
+import uuid
+
+from flask import Flask, flash, jsonify, redirect, render_template, request, url_for
+
+from config import Config
 from db_admin import db_admin
-from sector_filter import apply_sector_filter_to_query, get_region_specific_controls, enrich_control_with_region_context
-from demo_mode import is_demo_mode, get_safe_insight, demo_manager
-# Use the enhanced insights generator with improved prompt
-try:
-    from generate_enhanced_insights import generate_insight
-except ImportError:
-    # Fallback to original insight generator if enhanced is not available
-    from generate_framework_insights import generate_insight
+from demo_mode import demo_manager, is_demo_mode
+from roadmap_management import initialize_roadmap_tables, roadmap_bp
 
 # Import the enhanced insight engine if available
-try:
-    from enhanced_insight_engine import get_enhanced_insight
-    USE_ENHANCED_INSIGHTS = True
-except ImportError:
-    USE_ENHANCED_INSIGHTS = False
-
-# Import roadmap management blueprint
-from roadmap_management import roadmap_bp
-
-# Import ASIMOV Report Dashboard
-from asimov_report_dashboard import create_report_routes
-
-# Import Evidence Evaluation Engine
-from evidence_evaluation_engine import create_evaluation_routes
+USE_ENHANCED_INSIGHTS = importlib.util.find_spec("enhanced_insight_engine") is not None
 
 app = Flask(__name__)
-app.secret_key = 'asimov_governance_audit_key'
+app.secret_key = os.environ.get("SECRET_KEY") or Config.SECRET_KEY
 
 # Register blueprints
 app.register_blueprint(db_admin)
 app.register_blueprint(roadmap_bp, url_prefix='/roadmap')
 
 # Initialize roadmap tables if they don't exist
-from roadmap_management import initialize_roadmap_tables
 initialize_roadmap_tables()
 
 # Database helper functions
@@ -95,7 +82,7 @@ def get_roadmaps():
             # Try without status filter first (backward compatibility)
             cursor.execute('SELECT id, name FROM roadmaps ORDER BY name')
             roadmaps = [dict(row) for row in cursor.fetchall()]
-        except Exception as e:
+        except sqlite3.Error as e:
             print(f"Error fetching roadmaps: {e}")
     
     conn.close()
@@ -105,7 +92,7 @@ def get_sector_specific_insight(control_name, category, risk_level, sector, regi
     """Generate sector-specific insights using OpenAI with authentic regulatory prompting"""
     
     try:
-        from llm_config import get_llm_settings, get_llm_client
+        from llm_config import get_llm_client, get_llm_settings
 
         # Check if an LLM API key is available (env-driven, see llm_config.py)
         llm_settings = get_llm_settings()
@@ -115,17 +102,17 @@ def get_sector_specific_insight(control_name, category, risk_level, sector, regi
         client = get_llm_client()
         
         # Create sector-specific regulatory context
-        regulatory_context = ""
+        _regulatory_context = ""
         if sector == "Healthcare":
-            regulatory_context = "Reference real regulatory authorities like MHRA, NHS AI Lab, FDA, Health Canada and authentic guidance such as MHRA AIaMD Guidance (2023), NHS AI Ethics Framework (2022), FDA AI/ML Action Plan (2021)."
+            _regulatory_context = "Reference real regulatory authorities like MHRA, NHS AI Lab, FDA, Health Canada and authentic guidance such as MHRA AIaMD Guidance (2023), NHS AI Ethics Framework (2022), FDA AI/ML Action Plan (2021)."
         elif sector == "Financial Services":
-            regulatory_context = "Reference real regulatory authorities like FCA, EBA, SEC, OCC and authentic guidance such as FCA AI Governance Overview (2022), EBA ICT Risk Guidelines (2020), SEC Robo-Adviser Guidance (2017)."
+            _regulatory_context = "Reference real regulatory authorities like FCA, EBA, SEC, OCC and authentic guidance such as FCA AI Governance Overview (2022), EBA ICT Risk Guidelines (2020), SEC Robo-Adviser Guidance (2017)."
         elif sector == "Government":
-            regulatory_context = "Reference real regulatory authorities like NIST, OMB, Cabinet Office and authentic guidance such as NIST AI RMF (2023), OMB M-24-10 (2024), UK AI White Paper (2023)."
+            _regulatory_context = "Reference real regulatory authorities like NIST, OMB, Cabinet Office and authentic guidance such as NIST AI RMF (2023), OMB M-24-10 (2024), UK AI White Paper (2023)."
         elif sector == "Technology":
-            regulatory_context = "Reference real regulatory authorities like FTC, ICO, CNIL and authentic guidance such as FTC AI Guidance (2021), GDPR Article 22 (2018), ICO AI Guidance (2023)."
+            _regulatory_context = "Reference real regulatory authorities like FTC, ICO, CNIL and authentic guidance such as FTC AI Guidance (2021), GDPR Article 22 (2018), ICO AI Guidance (2023)."
         else:
-            regulatory_context = "Reference appropriate regulatory authorities and authentic regulatory documents relevant to the sector."
+            _regulatory_context = "Reference appropriate regulatory authorities and authentic regulatory documents relevant to the sector."
         
         # Build comprehensive frameworks list for the sector
         frameworks = ["EU AI Act", "ISO/IEC 42001", "NIST AI RMF"]
@@ -173,9 +160,9 @@ Respond with only the rewritten Life-Wise Insight.
         
         return response.choices[0].message.content.strip() if response.choices[0].message.content else "Unable to generate insight."
         
-    except Exception as e:
-        print(f"OpenAI insight generation error: {str(e)}")
-        return f"Unable to generate sector-specific insight. Please check your OpenAI API key configuration."
+    except Exception as e:  # noqa: BLE001  # provider/client failures must fall back to a safe message
+        print(f"OpenAI insight generation error: {e!s}")
+        return "Unable to generate sector-specific insight. Please check your OpenAI API key configuration."
 
 def get_lifewise_insights():
     """Generate sector-aware contextual insights for all controls"""
@@ -208,7 +195,7 @@ def get_lifewise_insights():
 def index():
     """Home page with framework selection dropdown"""
     # Add demo mode status for bulletproof presentations
-    demo_status = demo_manager.get_demo_status_message() if is_demo_mode() else None
+    _demo_status = demo_manager.get_demo_status_message() if is_demo_mode() else None
     frameworks = get_available_frameworks()
     categories = get_available_categories()
     risk_levels = get_available_risk_levels()
@@ -267,9 +254,9 @@ def start_audit():
         result = cursor.fetchone()
         if result:
             framework_pattern = result['search_pattern']
-    except:
+    except sqlite3.Error as e:
         # If there's any error, just use the default wildcard pattern
-        pass
+        print(f"framework_mapping lookup failed: {e}")
     
     # Create a new audit session
     session_id = str(uuid.uuid4())
@@ -328,12 +315,13 @@ def question(session_id, question_index):
     
     # Debug information
     print(f"Fetched audit session: {audit_session}")
-    print(f"Audit session keys: {list(audit_session.keys())}")
-    
+
     if not audit_session:
         conn.close()
         flash('Audit session not found')
         return redirect(url_for('index'))
+
+    print(f"Audit session keys: {list(audit_session.keys())}")
     
     # Extract sector and region from audit session (using try/except for safety)
     try:
@@ -354,7 +342,7 @@ def question(session_id, question_index):
     params = []
     
     # Check if framework filter exists and is not empty and not "Any"
-    if 'framework_filter' in audit_session.keys() and audit_session['framework_filter'] and audit_session['framework_filter'] != 'Any':
+    if 'framework_filter' in audit_session.keys() and audit_session['framework_filter'] and audit_session['framework_filter'] != 'Any':  # noqa: SIM118  # sqlite3.Row membership requires .keys()
         # Map UI framework names to database values
         framework_map = {
             "EU AI Act (2023)": "EU AI Law",
@@ -366,7 +354,7 @@ def question(session_id, question_index):
         framework_search = framework_map.get(audit_session['framework_filter'], audit_session['framework_filter'])
         
         # Check if we have a framework pattern to use
-        if 'framework_pattern' in audit_session.keys() and audit_session['framework_pattern']:
+        if 'framework_pattern' in audit_session.keys() and audit_session['framework_pattern']:  # noqa: SIM118  # sqlite3.Row membership requires .keys()
             query += " AND framework LIKE ?"
             params.append(audit_session['framework_pattern'])
         else:
@@ -376,12 +364,12 @@ def question(session_id, question_index):
             params.append(f"%{framework_search}%")
     
     # Check if category filter exists and is not empty and not "Any"
-    if 'category_filter' in audit_session.keys() and audit_session['category_filter'] and audit_session['category_filter'] != 'Any':
+    if 'category_filter' in audit_session.keys() and audit_session['category_filter'] and audit_session['category_filter'] != 'Any':  # noqa: SIM118  # sqlite3.Row membership requires .keys()
         query += " AND category = ?"
         params.append(audit_session['category_filter'])
     
     # Check if risk level filter exists and is not empty and not "Any"
-    if 'risk_level_filter' in audit_session.keys() and audit_session['risk_level_filter'] and audit_session['risk_level_filter'] != 'Any':
+    if 'risk_level_filter' in audit_session.keys() and audit_session['risk_level_filter'] and audit_session['risk_level_filter'] != 'Any':  # noqa: SIM118  # sqlite3.Row membership requires .keys()
         query += " AND risk_level = ?"
         params.append(audit_session['risk_level_filter'])
     
@@ -410,11 +398,8 @@ def question(session_id, question_index):
     ''')
     
     # Apply sector and region context if available
-    sector = audit_session['sector_filter'] if 'sector_filter' in audit_session else ""
-    region = audit_session['region_filter'] if 'region_filter' in audit_session else ""
-    
-    # Import evidence handler here to avoid circular import
-    from evidence_handler import get_evidence_for_response
+    sector = audit_session['sector_filter'] if 'sector_filter' in audit_session else ""  # noqa: SIM401  # sqlite3.Row has no .get()
+    region = audit_session['region_filter'] if 'region_filter' in audit_session else ""  # noqa: SIM401  # sqlite3.Row has no .get()
     
     # Get previous answers for the audit with enhanced evidence data
     cursor.execute('''
@@ -460,7 +445,7 @@ def question(session_id, question_index):
         simplified_params = []
         
         # Only use the framework filter
-        if 'framework_filter' in audit_session.keys() and audit_session['framework_filter']:
+        if 'framework_filter' in audit_session.keys() and audit_session['framework_filter']:  # noqa: SIM118  # sqlite3.Row membership requires .keys()
             simplified_query += " AND framework LIKE ?"
             simplified_params.append("%")  # Use wildcard to match any framework
         
@@ -531,8 +516,6 @@ def question(session_id, question_index):
 def export_pdf(session_id, question_index):
     """Export the current audit question to PDF"""
     from flask import make_response
-    import io
-    
     # Create a simple text response to fix the 404 error
     response = make_response("PDF Export Feature")
     response.headers['Content-Type'] = 'application/pdf'
@@ -544,10 +527,7 @@ def export_pdf(session_id, question_index):
 def submit(session_id, question_index):
     """Submit an answer for an audit question"""
     # Import evidence handler here to avoid circular import
-    from evidence_handler import (
-        save_evidence_notes, save_evidence_date, 
-        save_evidence_urls, save_evidence_files
-    )
+    from evidence_handler import save_evidence_files, save_evidence_urls
     
     # Get form data
     response = request.form.get('response', '')
@@ -766,8 +746,8 @@ def summary(session_id):
     non_compliant_controls = sum(1 for r in responses if r['response'].lower() == 'no')
     
     # Apply sector and region context if available
-    sector = audit_session['sector_filter'] if 'sector_filter' in audit_session else ""
-    region = audit_session['region_filter'] if 'region_filter' in audit_session else ""
+    sector = audit_session['sector_filter'] if 'sector_filter' in audit_session else ""  # noqa: SIM401  # sqlite3.Row has no .get()
+    region = audit_session['region_filter'] if 'region_filter' in audit_session else ""  # noqa: SIM401  # sqlite3.Row has no .get()
     
     # Group responses by category for visualization
     categories = {}
@@ -838,8 +818,6 @@ def generate_new_insight():
     # Get the request data
     data = request.get_json()
     control_name = data.get('control_name', '')
-    category = data.get('category', '')
-    risk_level = data.get('risk_level', '')
     sector = data.get('sector', '')
     region = data.get('region', '')
     
@@ -854,19 +832,17 @@ def generate_new_insight():
                 'success': True,
                 'insight': unique_insight
             })
-    except Exception as e:
-        print(f"Error getting custom control insight: {str(e)}")
+    except Exception as e:  # noqa: BLE001  # custom insight lookup must not break insight generation
+        print(f"Error getting custom control insight: {e!s}")
     
     # Create a completely new custom insight for every request
-    import time
     import random
-    from datetime import datetime
-    
+    import time
     # Create a truly unique variation key
     timestamp = time.time()
     random_element = random.randint(1000000, 9999999)
     control_hash = hash(control_name) % 10000
-    variation_key = f"{timestamp}_{random_element}_{control_hash}"
+    _variation_key = f"{timestamp}_{random_element}_{control_hash}"
     
     # Set up risk examples with more variety
     risk_events = [
@@ -926,7 +902,7 @@ def generate_new_insight():
     # More varied metrics
     detection_improvement = random.randint(65, 92)
     cost_savings = random.choice([2.1, 2.7, 3.2, 3.8, 4.2, 4.7, 5.3, 6.1, 7.2, 8.4])
-    implementation_cost = random.choice([0.9, 1.2, 1.5, 1.8, 2.1, 2.4, 2.7])
+    _implementation_cost = random.choice([0.9, 1.2, 1.5, 1.8, 2.1, 2.4, 2.7])
     recovery_time = random.randint(2, 8)
     recovery_time_without = recovery_time * random.randint(3, 6)
     compliance_rate = random.randint(70, 95)
@@ -1021,7 +997,7 @@ def audit_list():
             audit = dict(row)
             audits.append(audit)
         
-    except Exception as e:
+    except sqlite3.Error as e:
         print(f"Error fetching audits: {e}")
         audits = []
     
@@ -1453,5 +1429,5 @@ except ImportError as e:
 
 if __name__ == '__main__':
     import os
-    port = int(os.environ.get('PORT', 5000))
+    port = int(os.environ.get('PORT', '5000'))
     app.run(host='0.0.0.0', port=port)
