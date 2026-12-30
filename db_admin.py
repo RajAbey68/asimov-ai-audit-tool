@@ -1,4 +1,13 @@
-from flask import render_template, request, redirect, url_for, send_file, flash, Blueprint
+from flask import (
+    Blueprint,
+    flash,
+    redirect,
+    render_template,
+    request,
+    send_file,
+    url_for,
+)
+
 from db_manager import DatabaseManager
 
 # Create a Blueprint for the database admin interface
@@ -94,8 +103,8 @@ def custom_query():
                 if not results:
                     results = []
                     
-            except Exception as e:
-                error = f"Query error: {str(e)}"
+            except Exception as e:  # noqa: BLE001  # admin query UI must surface any execution failure
+                error = f"Query error: {e!s}"
     
     return render_template('db_admin/query.html',
                           query=query,
@@ -153,8 +162,8 @@ def export_data():
                         return send_file(filename, as_attachment=True)
                     else:
                         flash("Error exporting data")
-                except Exception as e:
-                    flash(f"Export error: {str(e)}")
+                except Exception as e:  # noqa: BLE001  # admin export UI must surface any execution failure
+                    flash(f"Export error: {e!s}")
     
     # Get tables for dropdown
     tables = [
