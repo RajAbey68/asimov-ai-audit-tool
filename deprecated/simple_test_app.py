@@ -8,7 +8,7 @@ from flask import Flask, render_template, request, redirect, url_for, flash, ses
 import sqlite3, uuid, json, datetime
 
 app = Flask(__name__)
-app.secret_key = 'asimov_governance_audit_key'
+app.secret_key = os.environ.get("SECRET_KEY")
 
 # Database helper functions
 def get_db_connection():
